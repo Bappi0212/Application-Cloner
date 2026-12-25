@@ -65,6 +65,7 @@ import top.niunaijun.blackbox.app.dispatcher.AppServiceDispatcher;
 import top.niunaijun.blackbox.core.CrashHandler;
 import top.niunaijun.blackbox.core.IBActivityThread;
 import top.niunaijun.blackbox.core.IOCore;
+import top.niunaijun.blackbox.fake.device.DeviceSpoofManager;
 import top.niunaijun.blackbox.core.NativeCore;
 import top.niunaijun.blackbox.core.env.VirtualRuntime;
 import top.niunaijun.blackbox.core.system.user.BUserHandle;
@@ -474,6 +475,9 @@ public class BActivityThread extends IBActivityThread.Stub {
         }
         assert packageContext != null;
         IOCore.get().enableRedirect(packageContext);
+        // The device this app is shown: the profile of its space, or the real device when
+        // spoofing is switched off for the space or for this app.
+        DeviceSpoofManager.applyToCurrentProcess(BActivityThread.getUserId(), packageName);
 
         AppBindData bindData = new AppBindData();
         bindData.appInfo = applicationInfo;

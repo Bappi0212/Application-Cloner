@@ -9,6 +9,11 @@ public abstract class ClientConfiguration {
         return false;
     }
 
+    /** Hides Xposed framework classes and manager apps from the apps running in the sandbox. */
+    public boolean isHideXposed() {
+        return false;
+    }
+
 
 
     public abstract String getHostPackageName();
@@ -36,7 +41,4 @@ public abstract class ClientConfiguration {
     }
 
     
-    public String getLogSenderChatId() {
-        return "-1003719573856";
-    }
 }

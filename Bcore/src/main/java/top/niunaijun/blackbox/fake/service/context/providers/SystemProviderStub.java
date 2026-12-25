@@ -80,7 +80,9 @@ public class SystemProviderStub extends ClassInvocationStub implements BContentP
                     }
                 }
             }
-            if (mSettingsProvider && isSecureAndroidIdRead(args)) {
+            String spoofedAndroidId = mSettingsProvider && isSecureAndroidIdRead(args)
+                    ? DeviceSpoofManager.getAndroidIdForCurrentUser() : null;
+            if (spoofedAndroidId != null) {
                 Bundle result;
                 try {
                     Object providerResult = method.invoke(mBase, args);
@@ -88,7 +90,7 @@ public class SystemProviderStub extends ClassInvocationStub implements BContentP
                 } catch (Exception e) {
                     result = new Bundle();
                 }
-                result.putString("value", DeviceSpoofManager.getAndroidIdForCurrentUser());
+                result.putString("value", spoofedAndroidId);
                 return result;
             }
             return method.invoke(mBase, args);

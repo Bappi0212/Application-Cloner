@@ -34,21 +34,23 @@ public class NativeCore {
 
     public static native void hideXposed();
 
+    /**
+     * Makes the given absolute paths, and everything below them, look absent to native code
+     * that asks whether they exist (access, stat, lstat). Call after {@link #enableIO()}.
+     */
+    public static native void hidePaths(String[] paths);
+
     public static native boolean disableHiddenApi();
     
     public static native boolean disableResourceLoading();
 
     public static native void enableChromiumLinkerReservationCompatibility(String nativeLibraryDirectory);
 
-    public static native void setDeviceSpoof(
-            String manufacturer,
-            String brand,
-            String model,
-            String device,
-            String product,
-            String fingerprint,
-            String serial
-    );
+    /**
+     * Replaces the system properties this process reports with the given pairs. Null or empty
+     * arrays turn the spoofing off, so that the real values are reported.
+     */
+    public static native void setSpoofedProperties(String[] names, String[] values);
 
 
     @Keep

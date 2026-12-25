@@ -155,19 +155,64 @@ public class IOCore {
             get().addBlackRedirect(s);
         }
         NativeCore.enableIO();
+        if (BlackBoxCore.get().isHideRoot()) {
+            // The rules above answer for what a clone opens; this answers for what its native
+            // code only asks about.
+            try {
+                NativeCore.hidePaths(ROOT_PATHS);
+            } catch (Throwable e) {
+                e.printStackTrace();
+            }
+        }
+        if (BlackBoxCore.get().isHideXposed()) {
+            // Only takes effect once the class loader hook above is in place.
+            NativeCore.hideXposed();
+        }
     }
 
+    /** Paths that give a rooted device away. Each one is pointed at a path that does not exist. */
+    private static final String[] ROOT_PATHS = {
+            "/system/app/Superuser.apk",
+            "/system/app/SuperSU",
+            "/system/app/Kinguser.apk",
+            "/sbin/su",
+            "/sbin/.magisk",
+            "/system/bin/su",
+            "/system/bin/.ext/.su",
+            "/system/bin/failsafe/su",
+            "/system/bin/magisk",
+            "/system/xbin/su",
+            "/system/xbin/daemonsu",
+            "/system/xbin/mu",
+            "/system/sbin/su",
+            "/system/sd/xbin/su",
+            "/system/usr/we-need-root/su-backup",
+            "/system_ext/bin/su",
+            "/product/bin/su",
+            "/vendor/bin/su",
+            "/vendor/xbin/su",
+            "/odm/bin/su",
+            "/apex/com.android.runtime/bin/su",
+            "/data/local/su",
+            "/data/local/bin/su",
+            "/data/local/xbin/su",
+            "/data/su",
+            "/data/adb/magisk",
+            "/data/adb/modules",
+            "/data/adb/ksu",
+            "/data/adb/ksud",
+            "/data/adb/ap",
+            "/debug_ramdisk/su",
+            "/debug_ramdisk/.magisk",
+            "/cache/su",
+            "/dev/su",
+            "/su/bin/su",
+    };
+
     private void hideRoot(Map<String, String> rule) {
-        rule.put("/system/app/Superuser.apk", "/system/app/Superuser.apk-fake");
-        rule.put("/sbin/su", "/sbin/su-fake");
-        rule.put("/system/bin/su", "/system/bin/su-fake");
-        rule.put("/system/xbin/su", "/system/xbin/su-fake");
-        rule.put("/data/local/xbin/su", "/data/local/xbin/su-fake");
-        rule.put("/data/local/bin/su", "/data/local/bin/su-fake");
-        rule.put("/system/sd/xbin/su", "/system/sd/xbin/su-fake");
-        rule.put("/system/bin/failsafe/su", "/system/bin/failsafe/su-fake");
-        rule.put("/data/local/su", "/data/local/su-fake");
-        rule.put("/su/bin/su", "/su/bin/su-fake");
+        for (String path : ROOT_PATHS) {
+            rule.put(path, path + "-fake");
+        }
     }
 
     private void proc(Map<String, String> rule) {

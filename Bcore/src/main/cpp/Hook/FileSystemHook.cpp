@@ -10,7 +10,11 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#include <string>
 #include <sys/stat.h>
+#include <unistd.h>
+#include <utility>
+#include <vector>
 
 using OpenFunction = int (*)(const char *pathname, int flags, ...);
 using OpenAtFunction = int (*)(int dirfd, const char *pathname, int flags, ...);
@@ -231,6 +235,111 @@ static bool installHook(void *target, void *replacement, Function *original,
     *original = reinterpret_cast<Function>(trampoline);
     ALOGD("FileSystemHook: Hooked libc %s", symbolName);
     return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hidden paths
+//
+// A hidden path already fails to open: its relocation rule points at a name that does not
+// exist. access(), stat() and lstat() open nothing, so they are answered here with "no such
+// file". Code that issues the system call itself, without libc, is out of reach.
+// ---------------------------------------------------------------------------------------------
+
+// Set once, before the hooks that read it exist, and never changed afterwards.
+static const std::vector<std::string> *hidden_paths = nullptr;
+
+static bool isHiddenPath(const char *pathname) {
+    const std::vector<std::string> *paths = hidden_paths;
+    if (paths == nullptr || pathname == nullptr || pathname[0] != '/') {
+        return false;
+    }
+    for (const std::string &hidden : *paths) {
+        const size_t length = hidden.length();
+        if (strncmp(pathname, hidden.c_str(), length) == 0
+                && (pathname[length] == '\0' || pathname[length] == '/')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+#if defined(__aarch64__)
+
+// Each replacement does what libc's own function does, through the *at() call it is defined
+// by, so nothing depends on running the instructions that the hook moved out of the way.
+
+static int new_access(const char *pathname, int mode) {
+    if (isHiddenPath(pathname)) {
+        errno = ENOENT;
+        return -1;
+    }
+    return faccessat(AT_FDCWD, pathname, mode, 0);
+}
+
+static int new_stat(const char *pathname, struct stat *buffer) {
+    if (isHiddenPath(pathname)) {
+        errno = ENOENT;
+        return -1;
+    }
+    return fstatat(AT_FDCWD, pathname, buffer, 0);
+}
+
+static int new_lstat(const char *pathname, struct stat *buffer) {
+    if (isHiddenPath(pathname)) {
+        errno = ENOENT;
+        return -1;
+    }
+    return fstatat(AT_FDCWD, pathname, buffer, AT_SYMLINK_NOFOLLOW);
+}
+
+// In an arm64 libc these three functions are five instructions long, and a hook rewrites at
+// most the first four. A function that is shorter than that is left alone.
+static const size_t kSmallestHookableFunction = 20;
+
+static void *unused_trampoline = nullptr;
+
+static void hookExistenceCheck(void *libc, const char *symbolName, void *replacement) {
+    size_t size = 0;
+    void *target = xdl_sym(libc, symbolName, &size);
+    if (target == nullptr) {
+        ALOGD("FileSystemHook: libc %s symbol was not found", symbolName);
+        return;
+    }
+    if (size < kSmallestHookableFunction) {
+        ALOGE("FileSystemHook: libc %s is only %zu bytes long, not hooking it", symbolName, size);
+        return;
+    }
+    const int result = DobbyHook(target, replacement, &unused_trampoline);
+    if (result != 0) {
+        ALOGE("FileSystemHook: Could not hook libc %s (result=%d)", symbolName, result);
+        return;
+    }
+    ALOGD("FileSystemHook: Hooked libc %s", symbolName);
+}
+
+#endif
+
+void FileSystemHook::hidePaths(std::vector<std::string> paths) {
+    if (hidden_paths != nullptr || paths.empty()) {
+        return;
+    }
+    hidden_paths = new std::vector<std::string>(std::move(paths));
+    ALOGD("FileSystemHook: Hiding %zu paths from native existence checks", hidden_paths->size());
+
+#if defined(__aarch64__)
+    void *handle = xdl_open("libc.so", XDL_DEFAULT);
+    if (handle == nullptr) {
+        ALOGE("FileSystemHook: Failed to open libc.so");
+        return;
+    }
+    hookExistenceCheck(handle, "access", reinterpret_cast<void *>(new_access));
+    hookExistenceCheck(handle, "stat", reinterpret_cast<void *>(new_stat));
+    hookExistenceCheck(handle, "lstat", reinterpret_cast<void *>(new_lstat));
+    xdl_close(handle);
+#else
+    // Not verified on 32-bit ARM: there only the open() family and the Java file API hide them.
+    ALOGD("FileSystemHook: access() and stat() are not hooked on this ABI");
+#endif
 }
 
 void FileSystemHook::init() {

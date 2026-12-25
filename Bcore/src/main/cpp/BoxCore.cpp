@@ -6,6 +6,9 @@
 #include "Log.h"
 #include "IO.h"
 #include <jni.h>
+#include <string>
+#include <utility>
+#include <vector>
 #include <JniHook/JniHook.h>
 #include <Hook/VMClassLoaderHook.h>
 #include <Hook/UnixFileSystemHook.h>
@@ -156,31 +159,54 @@ void enableChromiumLinkerReservationCompatibility(JNIEnv *env, jclass clazz,
     }
 }
 
-void setDeviceSpoof(JNIEnv *env, jclass clazz,
-                    jstring manufacturer,
-                    jstring brand,
-                    jstring model,
-                    jstring device,
-                    jstring product,
-                    jstring fingerprint,
-                    jstring serial) {
-    const char *c_manufacturer = manufacturer ? env->GetStringUTFChars(manufacturer, JNI_FALSE) : nullptr;
-    const char *c_brand = brand ? env->GetStringUTFChars(brand, JNI_FALSE) : nullptr;
-    const char *c_model = model ? env->GetStringUTFChars(model, JNI_FALSE) : nullptr;
-    const char *c_device = device ? env->GetStringUTFChars(device, JNI_FALSE) : nullptr;
-    const char *c_product = product ? env->GetStringUTFChars(product, JNI_FALSE) : nullptr;
-    const char *c_fingerprint = fingerprint ? env->GetStringUTFChars(fingerprint, JNI_FALSE) : nullptr;
-    const char *c_serial = serial ? env->GetStringUTFChars(serial, JNI_FALSE) : nullptr;
+void jniHidePaths(JNIEnv *env, jclass clazz, jobjectArray paths) {
+    std::vector<std::string> hidden;
+    if (paths != nullptr) {
+        const jsize count = env->GetArrayLength(paths);
+        hidden.reserve(static_cast<size_t>(count));
+        for (jsize i = 0; i < count; i++) {
+            auto path = (jstring) env->GetObjectArrayElement(paths, i);
+            if (path == nullptr) {
+                continue;
+            }
+            const char *c_path = env->GetStringUTFChars(path, nullptr);
+            if (c_path != nullptr) {
+                if (c_path[0] == '/') {
+                    hidden.emplace_back(c_path);
+                }
+                env->ReleaseStringUTFChars(path, c_path);
+            }
+            env->DeleteLocalRef(path);
+        }
+    }
+    FileSystemHook::hidePaths(std::move(hidden));
+}
 
-    setDeviceSpoofValues(c_manufacturer, c_brand, c_model, c_device, c_product, c_fingerprint, c_serial);
-
-    if (manufacturer) env->ReleaseStringUTFChars(manufacturer, c_manufacturer);
-    if (brand) env->ReleaseStringUTFChars(brand, c_brand);
-    if (model) env->ReleaseStringUTFChars(model, c_model);
-    if (device) env->ReleaseStringUTFChars(device, c_device);
-    if (product) env->ReleaseStringUTFChars(product, c_product);
-    if (fingerprint) env->ReleaseStringUTFChars(fingerprint, c_fingerprint);
-    if (serial) env->ReleaseStringUTFChars(serial, c_serial);
+void jniSetSpoofedProperties(JNIEnv *env, jclass clazz, jobjectArray names, jobjectArray values) {
+    std::vector<std::pair<std::string, std::string>> properties;
+    if (names != nullptr && values != nullptr) {
+        jsize count = env->GetArrayLength(names);
+        if (env->GetArrayLength(values) < count) {
+            count = env->GetArrayLength(values);
+        }
+        properties.reserve(static_cast<size_t>(count));
+        for (jsize i = 0; i < count; i++) {
+            auto name = (jstring) env->GetObjectArrayElement(names, i);
+            auto value = (jstring) env->GetObjectArrayElement(values, i);
+            if (name != nullptr && value != nullptr) {
+                const char *c_name = env->GetStringUTFChars(name, nullptr);
+                const char *c_value = env->GetStringUTFChars(value, nullptr);
+                if (c_name != nullptr && c_value != nullptr) {
+                    properties.emplace_back(c_name, c_value);
+                }
+                if (c_name != nullptr) env->ReleaseStringUTFChars(name, c_name);
+                if (c_value != nullptr) env->ReleaseStringUTFChars(value, c_value);
+            }
+            if (name != nullptr) env->DeleteLocalRef(name);
+            if (value != nullptr) env->DeleteLocalRef(value);
+        }
+    }
+    setSpoofedProperties(std::move(properties));
 }
 
 static JNINativeMethod gMethods[] = {
@@ -190,8 +216,9 @@ static JNINativeMethod gMethods[] = {
         {"hideXposed", "()V",                                     (void *) hideXposed},
         {"addIORule",  "(Ljava/lang/String;Ljava/lang/String;)V", (void *) addIORule},
         {"enableIO",   "()V",                                     (void *) enableIO},
+        {"hidePaths",  "([Ljava/lang/String;)V",                  (void *) jniHidePaths},
         {"init",       "(I)V",                                    (void *) init},
-        {"setDeviceSpoof", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", (void *) setDeviceSpoof},
+        {"setSpoofedProperties", "([Ljava/lang/String;[Ljava/lang/String;)V", (void *) jniSetSpoofedProperties},
 };
 
 int registerNativeMethods(JNIEnv *env, const char *className,

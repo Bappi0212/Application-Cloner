@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="screen_margin">16dp</dimen>
+    <dimen name="card_radius">18dp</dimen>
+    <dimen name="app_icon">52dp</dimen>
+    <dimen name="list_icon">44dp</dimen>
+</resources>

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Cloned apps run inside this app's processes. This keeps plain-HTTP traffic working for the
+     ones that still use it; the launcher itself never opens a network connection. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

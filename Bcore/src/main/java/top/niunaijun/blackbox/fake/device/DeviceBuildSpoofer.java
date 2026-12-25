@@ -18,21 +18,37 @@ public final class DeviceBuildSpoofer {
         if (profile == null) {
             return;
         }
-        setStaticStringField("MANUFACTURER", profile.manufacturer);
-        setStaticStringField("BRAND", profile.brand);
-        setStaticStringField("MODEL", profile.model);
-        setStaticStringField("DEVICE", profile.device);
-        setStaticStringField("PRODUCT", profile.product);
-        setStaticStringField("FINGERPRINT", profile.fingerprint);
-        setStaticStringField("SERIAL", profile.serial);
+        setStaticStringField(Build.class, "MANUFACTURER", profile.manufacturer);
+        setStaticStringField(Build.class, "BRAND", profile.brand);
+        setStaticStringField(Build.class, "MODEL", profile.model);
+        setStaticStringField(Build.class, "DEVICE", profile.device);
+        setStaticStringField(Build.class, "PRODUCT", profile.product);
+        setStaticStringField(Build.class, "FINGERPRINT", profile.fingerprint);
+        // Since Android 8 this field only ever says "unknown". It is replaced only where it
+        // still carries the real serial number.
+        if (!TextUtils.isEmpty(Build.SERIAL) && !Build.UNKNOWN.equals(Build.SERIAL)) {
+            setStaticStringField(Build.class, "SERIAL", profile.serial);
+        }
+
+        // The build the fingerprint names, so that Build agrees with it. The Android version
+        // (Build.VERSION.RELEASE, SDK_INT) is never changed: apps branch on it.
+        DeviceSpoofManager.FingerprintParts parts =
+                DeviceSpoofManager.FingerprintParts.parse(profile.fingerprint);
+        if (parts != null) {
+            setStaticStringField(Build.class, "ID", parts.id);
+            setStaticStringField(Build.class, "DISPLAY", parts.id);
+            setStaticStringField(Build.class, "TYPE", parts.type);
+            setStaticStringField(Build.class, "TAGS", parts.tags);
+            setStaticStringField(Build.VERSION.class, "INCREMENTAL", parts.incremental);
+        }
     }
 
-    private static void setStaticStringField(String fieldName, String value) {
+    private static void setStaticStringField(Class<?> owner, String fieldName, String value) {
         if (TextUtils.isEmpty(value)) {
             return;
         }
         try {
-            Field field = Build.class.getDeclaredField(fieldName);
+            Field field = owner.getDeclaredField(fieldName);
             field.setAccessible(true);
             try {
                 field.set(null, value);
@@ -51,7 +67,7 @@ public final class DeviceBuildSpoofer {
             long offset = ((Number) staticFieldOffset.invoke(unsafe, field)).longValue();
             putObject.invoke(unsafe, base, offset, value);
         } catch (Throwable e) {
-            Slog.w(TAG, "Unable to spoof Build." + fieldName + ": " + e.getMessage());
+            Slog.w(TAG, "Unable to spoof " + owner.getSimpleName() + "." + fieldName + ": " + e.getMessage());
         }
     }
 

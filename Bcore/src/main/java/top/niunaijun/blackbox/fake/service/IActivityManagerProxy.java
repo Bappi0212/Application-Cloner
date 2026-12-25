@@ -982,6 +982,25 @@ public class IActivityManagerProxy extends ClassInvocationStub {
     }
 
     
+    /**
+     * Android 15 routes Context.checkPermission through this call instead of checkPermission.
+     * Its arguments are (permission, pid, uid, deviceId), so the uid is no longer the last
+     * number. Left unhooked, the guest's virtual uid reaches the system as it is, every
+     * permission is reported as denied, and WebView for one refuses to load anything from the
+     * network (net::ERR_CACHE_MISS) because the app seems to lack INTERNET.
+     */
+    @ProxyMethod("checkPermissionForDevice")
+    public static class checkPermissionForDevice extends checkPermission {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (args != null && args.length > 2 && args[2] instanceof Integer
+                    && (int) args[2] == BlackBoxCore.getBUid()) {
+                args[2] = BlackBoxCore.getHostUid();
+            }
+            return super.hook(who, method, args);
+        }
+    }
+
     private static boolean isAudioPermission(String permission) {
         if (permission == null) return false;
         return permission.equals(Manifest.permission.RECORD_AUDIO)

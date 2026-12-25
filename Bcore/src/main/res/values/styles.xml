@@ -1,9 +1,15 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="BTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowDisablePreview">true</item>
     </style>
 
-    <style name="LauncherTheme" parent="Theme.AppCompat.Light.NoActionBar">
+    <!-- The splash shown while a cloned app starts. Dark, to match the launcher. -->
+    <style name="LauncherTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/launcher_splash_background</item>
+        <item name="android:statusBarColor">@color/launcher_splash_background</item>
+        <item name="android:navigationBarColor">@color/launcher_splash_background</item>
+        <!-- Without this the window stops below a tall camera cutout and leaves a black band. -->
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="p">shortEdges</item>
     </style>
 </resources>

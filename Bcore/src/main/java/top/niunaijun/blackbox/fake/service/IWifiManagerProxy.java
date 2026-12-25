@@ -8,8 +8,8 @@ import java.lang.reflect.Method;
 
 import black.android.net.wifi.BRIWifiManagerStub;
 import black.android.net.wifi.BRWifiInfo;
-import black.android.net.wifi.BRWifiSsid;
 import black.android.os.BRServiceManager;
+import top.niunaijun.blackbox.fake.device.DeviceSpoofManager;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
@@ -17,6 +17,7 @@ import top.niunaijun.blackbox.fake.hook.ProxyMethod;
 
 public class IWifiManagerProxy extends BinderInvocationStub {
     public static final String TAG = "IWifiManagerProxy";
+    private static final String ANONYMOUS_MAC = "02:00:00:00:00:00";
 
     public IWifiManagerProxy() {
         super(BRServiceManager.get().getService(Context.WIFI_SERVICE));
@@ -42,10 +43,15 @@ public class IWifiManagerProxy extends BinderInvocationStub {
         
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            WifiInfo wifiInfo = (WifiInfo) method.invoke(who, args);
-            BRWifiInfo.get(wifiInfo)._set_mBSSID("ac:62:5a:82:65:c4");
-            BRWifiInfo.get(wifiInfo)._set_mMacAddress("ac:62:5a:82:65:c4");
-            BRWifiInfo.get(wifiInfo)._set_mWifiSsid(BRWifiSsid.get().createFromAsciiEncoded("BlackBox_Wifi"));
+            WifiInfo wifiInfo = (WifiInfo) DeviceIdentifierHooks.real(who, method, args);
+            if (wifiInfo == null || !DeviceSpoofManager.isActiveForCurrentApp()) {
+                return wifiInfo;
+            }
+            // What any app without location access is shown: no hardware address and no
+            // network identity. The connection itself (link speed, IP address) is left as it is.
+            BRWifiInfo.get(wifiInfo)._set_mBSSID(ANONYMOUS_MAC);
+            BRWifiInfo.get(wifiInfo)._set_mMacAddress(ANONYMOUS_MAC);
+            BRWifiInfo.get(wifiInfo)._set_mWifiSsid(null);
             return wifiInfo;
         }
 

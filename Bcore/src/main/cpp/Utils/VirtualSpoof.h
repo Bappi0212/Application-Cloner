@@ -1,10 +1,9 @@
 #pragma once
 
-void setDeviceSpoofValues(
-        const char *manufacturer,
-        const char *brand,
-        const char *model,
-        const char *device,
-        const char *product,
-        const char *fingerprint,
-        const char *serial);
+#include <string>
+#include <utility>
+#include <vector>
+
+// Replaces the system properties this process reports with the given name/value pairs.
+// An empty list turns spoofing off again, so that the real values are reported.
+void setSpoofedProperties(std::vector<std::pair<std::string, std::string>> properties);

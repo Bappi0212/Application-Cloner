@@ -13,6 +13,7 @@ import top.niunaijun.blackbox.utils.compat.BuildCompat;
 public class AppSystemEnv {
     private static final List<String> sSystemPackages = new ArrayList<>();
     private static final List<String> sSuPackages = new ArrayList<>();
+    private static final List<String> sXposedPackages = new ArrayList<>();
 
     private static final List<String> sPreInstallPackages = new ArrayList<>();
 
@@ -49,6 +50,26 @@ public class AppSystemEnv {
         sSuPackages.add("com.koushikdutta.superuser");
         sSuPackages.add("com.thirdparty.superuser");
         sSuPackages.add("com.yellowes.su");
+        sSuPackages.add("com.topjohnwu.magisk");
+        sSuPackages.add("io.github.huskydg.magisk");
+        sSuPackages.add("io.github.vvb2060.magisk");
+        sSuPackages.add("me.weishu.kernelsu");
+        sSuPackages.add("com.rifsxd.ksunext");
+        sSuPackages.add("com.sukisu.ultra");
+        sSuPackages.add("me.bmax.apatch");
+        sSuPackages.add("com.kingroot.kinguser");
+        sSuPackages.add("com.kingo.root");
+        sSuPackages.add("com.zachspong.temprootremovejb");
+        sSuPackages.add("com.ramdroid.appquarantine");
+
+        sXposedPackages.add("de.robv.android.xposed.installer");
+        sXposedPackages.add("org.meowcat.edxposed.manager");
+        sXposedPackages.add("org.lsposed.manager");
+        sXposedPackages.add("io.github.lsposed.manager");
+        sXposedPackages.add("com.saurik.substrate");
+        sXposedPackages.add("io.va.exposed");
+        sXposedPackages.add("io.va.exposed64");
+        sXposedPackages.add("me.weishu.exp");
 
 
 
@@ -70,6 +91,9 @@ public class AppSystemEnv {
 
     public static boolean isBlackPackage(String packageName) {
         if (BlackBoxCore.get().isHideRoot() && sSuPackages.contains(packageName)) {
+            return true;
+        }
+        if (BlackBoxCore.get().isHideXposed() && sXposedPackages.contains(packageName)) {
             return true;
         }
         return false;

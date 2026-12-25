@@ -6,6 +6,7 @@ import java.lang.reflect.Array;
 import java.util.Collections;
 import java.util.List;
 
+import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
 
@@ -13,10 +14,10 @@ import black.android.os.BRIDeviceIdentifiersPolicyServiceStub;
 import black.android.os.BRServiceManager;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
+import top.niunaijun.blackbox.fake.device.DeviceSpoofManager;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
-import top.niunaijun.blackbox.fake.hook.ProxyMethod;
-import top.niunaijun.blackbox.utils.Md5Utils;
+import top.niunaijun.blackbox.fake.hook.ProxyMethods;
 import top.niunaijun.blackbox.utils.Slog;
 
 
@@ -108,7 +109,8 @@ public class IDeviceIdentifiersPolicyProxy extends BinderInvocationStub {
             return 0d;
         }
         if (rt == String.class) {
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
+            // What the system itself answers when it will not reveal the serial number.
+            return Build.UNKNOWN;
         }
         if (List.class.isAssignableFrom(rt)) {
             return Collections.emptyList();
@@ -122,29 +124,15 @@ public class IDeviceIdentifiersPolicyProxy extends BinderInvocationStub {
         return null;
     }
 
-    @ProxyMethod("getSerialForPackage")
-    public static class x extends MethodHook {
+    @ProxyMethods({"getSerial", "getSerialForPackage"})
+    public static class GetSerial extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-
-
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
-        }
-    }
-
-    @ProxyMethod("getImeiForSlot")
-    public static class getImeiForSlot extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
-        }
-    }
-
-    @ProxyMethod("getMeidForSlot")
-    public static class getMeidForSlot extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
+            // Asked for real first: since Android 10 the system refuses ordinary apps, and an
+            // app in a space must get that same refusal, not a serial number out of nowhere.
+            Object real = DeviceIdentifierHooks.real(who, method, args);
+            String serial = DeviceSpoofManager.getSerialForCurrentApp();
+            return serial != null && DeviceIdentifierHooks.isRevealed(real) ? serial : real;
         }
     }
 }

@@ -21,7 +21,10 @@ import android.os.Build;
 
 import java.lang.reflect.Method;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import black.android.content.pm.BRApplicationInfoL;
 import black.android.content.pm.BRApplicationInfoN;
@@ -48,7 +51,9 @@ public class PackageManagerCompat {
         if (p != null) {
             PackageInfo packageInfo = null;
             try {
-                packageInfo = generatePackageInfo(p, flags, 0, 0, state, userId);
+                long firstInstallTime = InstallTimes.firstInstallTime(p.packageName, userId);
+                long lastUpdateTime = InstallTimes.lastUpdateTime(p.baseCodePath, firstInstallTime);
+                packageInfo = generatePackageInfo(p, flags, firstInstallTime, lastUpdateTime, state, userId);
             } catch (Throwable ignored) {
             }
             return packageInfo;
@@ -484,11 +489,50 @@ public class PackageManagerCompat {
             sharedLibraryFileList.add(APACHE_LEGACY_JAR);
         }
 
-
-
-
-
+        for (String library : staticSharedLibraries(info)) {
+            sharedLibraryFileList.add(library);
+        }
         info.sharedLibraryFiles = sharedLibraryFileList.toArray(new String[]{});
+    }
+
+    private static final String[] NO_LIBRARIES = {};
+    private static final Map<String, String[]> sStaticSharedLibraries = new ConcurrentHashMap<>();
+
+    /**
+     * The static shared libraries the phone resolved for this app: APKs of their own that hold
+     * part of the app's code, native libraries and assets (Chrome keeps nearly everything in
+     * its "Trichrome" library). Without them on its path such an app cannot start.
+     */
+    private static String[] staticSharedLibraries(ApplicationInfo info) {
+        if (info.packageName == null || info.sourceDir == null) {
+            return NO_LIBRARIES;
+        }
+        // An update of the app moves it, and its libraries with it, to new paths.
+        String key = info.packageName + '|' + info.sourceDir;
+        String[] cached = sStaticSharedLibraries.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        String[] libraries = NO_LIBRARIES;
+        try {
+            ApplicationInfo host = BlackBoxCore.getPackageManager()
+                    .getApplicationInfo(info.packageName, PackageManager.GET_SHARED_LIBRARY_FILES);
+            // Only the copy the clone runs from says anything about the clone.
+            if (host.sharedLibraryFiles != null && info.sourceDir.equals(host.sourceDir)) {
+                Set<String> apks = new LinkedHashSet<>();
+                for (String file : host.sharedLibraryFiles) {
+                    // Framework libraries are .jar files and stay as the engine set them up.
+                    if (file != null && file.endsWith(".apk")) {
+                        apks.add(file);
+                    }
+                }
+                libraries = apks.toArray(new String[0]);
+            }
+        } catch (Throwable ignored) {
+            // Not installed on the phone: the clone runs from a copied APK and has none.
+        }
+        sStaticSharedLibraries.put(key, libraries);
+        return libraries;
     }
 
     public static Resources getResources(Context context, ApplicationInfo appInfo) {
