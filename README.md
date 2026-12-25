@@ -145,3 +145,4 @@ The build includes `arm64-v8a` and `armeabi-v7a`; x86/x86_64 are not currently s
 - tiann - FreeReflection
 
 Made with (a lot of) Legacy Code and AI.
+# Application-Cloner
