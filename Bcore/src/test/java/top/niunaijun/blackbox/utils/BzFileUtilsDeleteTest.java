@@ -40,6 +40,45 @@ public class BzFileUtilsDeleteTest {
     }
 
     @Test
+    public void deleteDirRemovesFoldersAnAppLocked() throws Exception {
+        File directory = temporaryFolder.newFolder("locked");
+        File readOnly = new File(directory, "files/zoin/abi");
+        assertTrue(readOnly.mkdirs());
+        assertTrue(new File(readOnly, "lib.so").createNewFile());
+        File unlistable = new File(directory, "files/hidden");
+        assertTrue(unlistable.mkdirs());
+        assertTrue(new File(unlistable, "token").createNewFile());
+        assertTrue(readOnly.setWritable(false, false));
+        assertTrue(unlistable.setReadable(false, false));
+        assertTrue(unlistable.setExecutable(false, false));
+
+        BzFileUtils.deleteDir(directory);
+
+        assertFalse(directory.exists());
+    }
+
+    @Test
+    public void deleteDirLeavesTheTargetOfADirectorySymlinkAlone() throws Exception {
+        File outside = temporaryFolder.newFolder("outside");
+        File kept = new File(outside, "kept");
+        assertTrue(kept.createNewFile());
+        assertTrue(outside.setWritable(false, false));
+        File directory = temporaryFolder.newFolder("with-link");
+        Files.createSymbolicLink(new File(directory, "link").toPath(), outside.toPath());
+
+        try {
+            BzFileUtils.deleteDir(directory);
+
+            assertFalse(directory.exists());
+            assertTrue(kept.isFile());
+            // The link was removed, not followed: its target keeps the permissions it had.
+            assertFalse(outside.canWrite());
+        } finally {
+            outside.setWritable(true, true);
+        }
+    }
+
+    @Test
     public void existsOrIsSymlinkDetectsDanglingLinksThatFileExistsMisses() throws Exception {
         File target = new File(temporaryFolder.getRoot(), "missing-target-for-presence-check");
         File link = new File(temporaryFolder.getRoot(), "broken-link-for-presence-check");

@@ -352,7 +352,12 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             }
             
             
-            if ("com.android.vending".equals(packageName)) {
+            // A space without Google services gets a stand-in Play Store, for apps that only
+            // ask whether one exists. A space that has the phone's Google packages must report
+            // the real one: Play services clients compare its signature with Play services'
+            // own, and the unsigned stand-in fails that with SERVICE_INVALID.
+            if ("com.android.vending".equals(packageName)
+                    && !BlackBoxCore.get().isInstalled(packageName, BlackBoxCore.getUserId())) {
                 PackageInfo fake = createFakeGooglePlayServicesPackageInfo();
                 // Privacy-first (OG): by default keep Play Store fully fake.
                 // If needed for compatibility, allow an explicit opt-in fallback.

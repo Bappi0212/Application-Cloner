@@ -14,6 +14,7 @@ import black.android.content.BRIIntentReceiver;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.proxy.record.ProxyBroadcastRecord;
+import top.niunaijun.blackbox.utils.compat.SmsRetrieverGuestCompat;
 
 
 public class InnerReceiverDelegate extends IIntentReceiver.Stub {
@@ -65,9 +66,35 @@ public class InnerReceiverDelegate extends IIntentReceiver.Stub {
         } else {
             perIntent = intent;
         }
+
+        // Auto-OTP: a bridged SMS_RETRIEVED carries an OTP meant for one clone, in one space. Only
+        // deliver it to the clone it is addressed to, then rebuild its GMS Status with this app's own
+        // class loader. Every other broadcast passes straight through.
+        if (SmsRetrieverGuestCompat.isBridgedSmsRetrieved(perIntent)) {
+            if (proxyBroadcastRecord.mUserId != BActivityThread.getUserId()) {
+                return;
+            }
+            String targetPkg = perIntent.getPackage();
+            String myPkg = BActivityThread.getAppPackageName();
+            if (targetPkg != null && myPkg != null && !targetPkg.equals(myPkg)) {
+                return;
+            }
+            SmsRetrieverGuestCompat.finalizeForGuest(perIntent, guestClassLoader());
+        }
+
         IIntentReceiver iIntentReceiver = mIntentReceiver.get();
         if (iIntentReceiver != null) {
             BRIIntentReceiver.get(iIntentReceiver).performReceive(perIntent, resultCode, data, extras, ordered, sticky, sendingUser);
         }
+    }
+
+    private ClassLoader guestClassLoader() {
+        try {
+            if (BActivityThread.getApplication() != null) {
+                return BActivityThread.getApplication().getClassLoader();
+            }
+        } catch (Throwable ignored) {
+        }
+        return BlackBoxCore.getApplication().getClassLoader();
     }
 }

@@ -354,6 +354,19 @@ public class BProcessManagerService implements ISystemService {
         }
     }
 
+    /** Every running clone process across all spaces. Used by the auto-OTP bridge to find waiters. */
+    public List<ProcessRecord> getAllProcessList() {
+        List<ProcessRecord> all = new ArrayList<>();
+        synchronized (mProcessLock) {
+            for (Map<String, ProcessRecord> process : mProcessMap.values()) {
+                if (process != null) {
+                    all.addAll(process.values());
+                }
+            }
+        }
+        return all;
+    }
+
     private static String getProcessKey(String packageName, String processName) {
         return packageName.length() + ":" + packageName + processName;
     }

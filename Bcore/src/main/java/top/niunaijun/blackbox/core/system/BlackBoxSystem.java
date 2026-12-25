@@ -16,6 +16,7 @@ import top.niunaijun.blackbox.core.env.BEnvironment;
 import top.niunaijun.blackbox.core.system.accounts.BAccountManagerService;
 import top.niunaijun.blackbox.core.system.am.BActivityManagerService;
 import top.niunaijun.blackbox.core.system.am.BJobManagerService;
+import top.niunaijun.blackbox.core.system.am.SmsOtpBridge;
 import top.niunaijun.blackbox.core.system.location.BLocationManagerService;
 import top.niunaijun.blackbox.core.system.notification.BNotificationManagerService;
 import top.niunaijun.blackbox.core.system.os.BStorageManagerService;
@@ -89,6 +90,12 @@ public class BlackBoxSystem {
         }
         
         JarManager.getInstance().initializeAsync();
+
+        // Local SMS Retriever stand-in, so cloned OTP apps can auto-read their own one-time codes.
+        // Does nothing until the host is granted RECEIVE_SMS; reads an SMS only to match a running
+        // clone's own app-signature hash, and keeps everything on the device.
+        SmsOtpBridge.get().start();
+
         mStartupComplete = true;
     }
 }

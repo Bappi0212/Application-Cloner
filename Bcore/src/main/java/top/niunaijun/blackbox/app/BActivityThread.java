@@ -84,6 +84,7 @@ import top.niunaijun.blackbox.utils.Slog;
 import top.niunaijun.blackbox.utils.compat.ActivityManagerCompat;
 import top.niunaijun.blackbox.utils.compat.BuildCompat;
 import top.niunaijun.blackbox.utils.compat.ContextCompat;
+import top.niunaijun.blackbox.utils.compat.SmsRetrieverGuestCompat;
 import top.niunaijun.blackbox.utils.compat.StrictModeCompat;
 import top.niunaijun.blackbox.core.system.JarManager;
 
@@ -1422,6 +1423,8 @@ public class BActivityThread extends IBActivityThread.Stub {
                 Context baseContext = mInitialApplication.getBaseContext();
                 ClassLoader classLoader = baseContext.getClassLoader();
                 intent.setExtrasClassLoader(classLoader);
+                // Auto-OTP: rebuild a bridged SMS_RETRIEVED's GMS Status with this app's class loader.
+                SmsRetrieverGuestCompat.finalizeForGuest(intent, classLoader);
 
                 mReceiver = (BroadcastReceiver) classLoader.loadClass(activityInfo.name).newInstance();
                 BRBroadcastReceiver.get(mReceiver).setPendingResult(pendingResult);

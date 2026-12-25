@@ -105,6 +105,15 @@
     <string name="hide_xposed">Hide Xposed</string>
     <string name="hide_xposed_summary">Hides Xposed framework classes and manager apps from clones</string>
 
+    <string name="section_auto_otp">AUTO-OTP</string>
+    <string name="section_auto_otp_summary">Lets a cloned app auto-fill a one-time code from SMS, the way it would outside a clone. A code goes only to the clone it is meant for — matched by the app\'s own signature, or, when that app was repackaged, handed to the clone that is on screen. Everything stays on this phone.</string>
+    <string name="auto_otp">Read OTP codes from SMS</string>
+    <string name="auto_otp_summary">Needs the SMS permission. A code reaches only the clone it is meant for, or the clone you are using.</string>
+    <string name="auto_otp_revoke_title">Turn off auto-OTP</string>
+    <string name="auto_otp_revoke_message">Auto-OTP uses this phone\'s SMS permission. To turn it off, revoke the SMS permission for My Cloner in Android\'s app settings.</string>
+    <string name="auto_otp_open_settings">Open app settings</string>
+    <string name="auto_otp_denied">SMS permission denied. Auto-OTP stays off until it is granted.</string>
+
     <string name="section_about">ABOUT</string>
     <string name="about_text">My Cloner %1$s\nFully offline: no ads, no accounts, no analytics. The launcher never opens a network connection; clones use the phone\'s normal internet access.\nEngine: Blacks-BlackBox (BlackBox fork), running %2$s.</string>
 

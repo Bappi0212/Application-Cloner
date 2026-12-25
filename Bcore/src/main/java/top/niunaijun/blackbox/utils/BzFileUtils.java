@@ -249,6 +249,7 @@ public class BzFileUtils {
 
         int deleted = 0;
         if (dir.isDirectory() && !isDirectorySymlinkQuietly(dir)) {
+            makeDirectoryRemovable(dir);
             File[] files = dir.listFiles();
             if (files != null) {
                 for (File child : files) {
@@ -265,6 +266,31 @@ public class BzFileUtils {
 
     public static int deleteDir(String dir) {
         return deleteDir(new File(dir));
+    }
+
+    /**
+     * Gives the owner back read, write and search permission on a directory that is about to be
+     * emptied. Apps lock folders of their own (TikTok's security SDK leaves a read-only one
+     * behind), and nothing inside such a folder can be unlinked until the folder is writable
+     * again. Pass real directories only, never a symlink to one: chmod follows links.
+     */
+    public static void makeDirectoryRemovable(File directory) {
+        if (directory == null) {
+            return;
+        }
+        try {
+            if (!directory.canRead()) {
+                directory.setReadable(true, true);
+            }
+            if (!directory.canWrite()) {
+                directory.setWritable(true, true);
+            }
+            if (!directory.canExecute()) {
+                directory.setExecutable(true, true);
+            }
+        } catch (SecurityException ignored) {
+            // The delete that follows reports what could not be removed.
+        }
     }
 
     public static void writeToFile(InputStream dataIns, File target) throws IOException {

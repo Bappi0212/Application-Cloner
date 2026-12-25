@@ -6,9 +6,11 @@ import android.content.pm.PackageManager;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.entity.pm.InstallResult;
+import top.niunaijun.blackbox.utils.Slog;
 
 
 public class GmsCore {
@@ -49,24 +51,34 @@ public class GmsCore {
         return GOOGLE_APP.contains(str) || GOOGLE_SERVICE.contains(str);
     }
 
-    private static InstallResult installPackages(Set<String> list, int userId) {
+    /**
+     * Makes one of this phone's Google packages available to a space. A package the phone does
+     * not have is reported as an error, so that callers decide whether it was needed.
+     */
+    private static InstallResult installPackage(String packageName, int userId) {
         BlackBoxCore blackBoxCore = BlackBoxCore.get();
-        for (String packageName : list) {
-            if (blackBoxCore.isInstalled(packageName, userId)) {
-                continue;
-            }
-            try {
-                BlackBoxCore.getContext().getPackageManager().getApplicationInfo(packageName, 0);
-            } catch (PackageManager.NameNotFoundException e) {
-                
-                continue;
-            }
-            InstallResult installResult = blackBoxCore.installPackageAsUser(packageName, userId);
-            if (!installResult.success) {
-                return installResult;
-            }
+        if (blackBoxCore.isInstalled(packageName, userId)) {
+            return new InstallResult();
         }
-        return new InstallResult();
+        if (!isOnHost(packageName)) {
+            return new InstallResult().installError(packageName,
+                    packageName + " is not installed on this phone.");
+        }
+        try {
+            return blackBoxCore.installPackageAsUser(packageName, userId);
+        } catch (Throwable t) {
+            return new InstallResult().installError(packageName,
+                    "Could not install " + packageName + ": " + t);
+        }
+    }
+
+    private static boolean isOnHost(String packageName) {
+        try {
+            BlackBoxCore.getPackageManager().getApplicationInfo(packageName, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     private static void uninstallPackages(Set<String> list, int userId) {
@@ -76,18 +88,37 @@ public class GmsCore {
         }
     }
 
+    /**
+     * Gives a space this phone's Google packages.
+     *
+     * Play services is what the space is asking for, so its result is the result. Everything
+     * else (services framework, Play Store, sync adapters...) only widens what works on top of
+     * it: one of those failing to install is logged and skipped rather than undoing the rest.
+     */
     public static InstallResult installGApps(int userId) {
-        Set<String> googleApps = new HashSet<>();
-
-        googleApps.addAll(GOOGLE_SERVICE);
-        googleApps.addAll(GOOGLE_APP);
-
-        InstallResult installResult = installPackages(googleApps, userId);
-        if (!installResult.success) {
+        InstallResult result = installPackage(GMS_PKG, userId);
+        if (!result.success) {
+            Slog.w(TAG, "Google Play services could not be installed for user " + userId
+                    + ": " + result.msg);
             uninstallGApps(userId);
-            return installResult;
+            return result;
         }
-        return installResult;
+
+        Set<String> companions = new TreeSet<>();
+        companions.addAll(GOOGLE_SERVICE);
+        companions.addAll(GOOGLE_APP);
+        companions.remove(GMS_PKG);
+        for (String packageName : companions) {
+            if (!isOnHost(packageName)) {
+                continue;
+            }
+            InstallResult companion = installPackage(packageName, userId);
+            if (!companion.success) {
+                Slog.w(TAG, "Skipped " + packageName + " for user " + userId
+                        + ": " + companion.msg);
+            }
+        }
+        return result;
     }
 
     public static void uninstallGApps(int userId) {

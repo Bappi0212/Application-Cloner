@@ -9,6 +9,13 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- Auto-OTP: the host stands in for Play services' SMS Retriever so a cloned OTP app can read
+         the one message carrying its own app-signature hash. RECEIVE_SMS delivers that message;
+         READ_SMS is declared for parity but the Retriever path does not read the SMS inbox. Both are
+         runtime permissions the user grants from Settings, and nothing leaves the device. -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+
     <application
         android:name=".App"
         android:allowBackup="false"

@@ -1,8 +1,16 @@
 package com.mycloner.app.ui
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
+import android.widget.CompoundButton
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.mycloner.app.R
 import com.mycloner.app.core.Engine
@@ -18,6 +26,27 @@ class SettingsActivity : BaseActivity() {
     private lateinit var binding: ActivitySettingsBinding
 
     private class State(val spaces: List<Space>, val gmsSupported: Boolean, val gmsInstalled: Set<Int>)
+
+    private val smsPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            if (!hasReceiveSms()) {
+                toast(getString(R.string.auto_otp_denied))
+            }
+            refreshAutoOtp()
+        }
+
+    private val autoOtpListener = CompoundButton.OnCheckedChangeListener { _, checked ->
+        val granted = hasReceiveSms()
+        if (checked && !granted) {
+            smsPermissionLauncher.launch(
+                arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
+            )
+        } else if (!checked && granted) {
+            // Android has no API to drop a permission; send the user to do it, and leave the switch on.
+            showRevokeAutoOtp()
+            binding.switchAutoOtp.isChecked = true
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +75,9 @@ class SettingsActivity : BaseActivity() {
             }
         }
 
+        binding.switchAutoOtp.isSaveEnabled = false
+        refreshAutoOtp()
+
         val version = try {
             packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         } catch (e: Exception) {
@@ -59,6 +91,40 @@ class SettingsActivity : BaseActivity() {
         super.onResume()
         // Also picks up what the device-profile screen changed.
         load()
+        // The SMS permission may have changed in Android's settings while we were away.
+        refreshAutoOtp()
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Auto-OTP (SMS)
+    // ---------------------------------------------------------------------------------------
+
+    private fun hasReceiveSms(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun refreshAutoOtp() {
+        binding.switchAutoOtp.setOnCheckedChangeListener(null)
+        binding.switchAutoOtp.isChecked = hasReceiveSms()
+        binding.switchAutoOtp.setOnCheckedChangeListener(autoOtpListener)
+    }
+
+    private fun showRevokeAutoOtp() {
+        track(
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.auto_otp_revoke_title)
+                .setMessage(R.string.auto_otp_revoke_message)
+                .setPositiveButton(R.string.auto_otp_open_settings) { _, _ ->
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", packageName, null)
+                        )
+                    )
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        )
     }
 
     // ---------------------------------------------------------------------------------------

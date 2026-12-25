@@ -35,6 +35,71 @@ public class UninstallTransactionManagerTest {
         assertFalse(Files.isSymbolicLink(link.toPath()));
         assertFalse(directory.exists());
     }
+    @Test
+    public void fileOperationsRemoveFoldersAnAppLocked() throws Exception {
+        // What TikTok leaves behind: a folder it made read-only, with files still inside.
+        File directory = temporaryFolder.newFolder("locked-quarantine").getCanonicalFile();
+        File readOnly = new File(directory, "files/zoin/abi");
+        assertTrue(readOnly.mkdirs());
+        assertTrue(new File(readOnly, "lib.so").createNewFile());
+        File unlistable = new File(directory, "files/hidden");
+        assertTrue(unlistable.mkdirs());
+        assertTrue(new File(unlistable, "token").createNewFile());
+        assertTrue(readOnly.setWritable(false, false));
+        assertTrue(unlistable.setReadable(false, false));
+        assertTrue(unlistable.setExecutable(false, false));
+        UninstallTransactionManager.DefaultFileOperations files =
+                new UninstallTransactionManager.DefaultFileOperations();
+
+        assertTrue(files.deleteRecursively(directory));
+        assertFalse(directory.exists());
+    }
+
+    @Test
+    public void committedCleanupRemovesEveryOtherEntryWhenOneCannotBeRemoved() throws Exception {
+        File root = temporaryFolder.newFolder("partial-cleanup");
+        FailingFileOperations operations = new FailingFileOperations();
+        UninstallTransactionManager manager = manager(root, operations);
+        File ce = source(root, "user-7/ce");
+        File de = source(root, "user-7/de");
+        UninstallTransactionManager.Journal journal = prepare(manager,
+                UninstallTransactionManager.Kind.USER, 7, false, false,
+                Collections.singletonList(7), Arrays.asList(
+                        spec(UninstallTransactionManager.Role.CE, 7, ce),
+                        spec(UninstallTransactionManager.Role.DE, 7, de)));
+        journal = manager.stage(journal);
+        journal = manager.markCommitting(journal);
+        journal = manager.markCommitted(journal);
+        File ceQuarantine = new File(journal.entries.get(0).quarantinePath);
+        File deQuarantine = new File(journal.entries.get(1).quarantinePath);
+        operations.failDeleteOf = ceQuarantine;
+
+        try {
+            manager.finish(journal);
+            fail("Expected the quarantine that could not be removed to be reported");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("Could not remove uninstall quarantine"));
+        }
+
+        assertTrue(ceQuarantine.isDirectory());
+        assertFalse(deQuarantine.exists());
+        assertTrue(manager.hasUnresolved(PACKAGE_NAME));
+
+        operations.failDeleteOf = null;
+        manager.recover(unused -> true, unused -> { });
+
+        assertFalse(ceQuarantine.exists());
+        assertFalse(manager.hasUnresolved(PACKAGE_NAME));
+    }
+
+    @Test
+    public void quarantineNamesAreRecognised() {
+        assertTrue(UninstallTransactionManager.isQuarantineName(
+                ".blackbox-uninstall-" + TRANSACTION_ID + "-" + PACKAGE_NAME));
+        assertFalse(UninstallTransactionManager.isQuarantineName(PACKAGE_NAME));
+        assertFalse(UninstallTransactionManager.isQuarantineName(null));
+    }
+
     private static final String PACKAGE_NAME = "com.example.app";
     private static final String TRANSACTION_ID = "00000000-0000-0000-0000-000000000001";
 
@@ -522,6 +587,7 @@ public class UninstallTransactionManagerTest {
         int renameCalls;
         int failRenameOnCall = -1;
         boolean failQuarantineDelete;
+        File failDeleteOf;
 
         @Override
         public boolean exists(File file) {
@@ -540,6 +606,9 @@ public class UninstallTransactionManagerTest {
         @Override
         public boolean deleteRecursively(File file) {
             if (failQuarantineDelete && file.getName().startsWith(".blackbox-uninstall-")) {
+                return false;
+            }
+            if (failDeleteOf != null && failDeleteOf.equals(file)) {
                 return false;
             }
             return delegate.deleteRecursively(file);

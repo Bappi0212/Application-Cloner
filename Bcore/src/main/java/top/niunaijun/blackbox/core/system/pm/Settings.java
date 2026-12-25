@@ -559,12 +559,21 @@ import top.niunaijun.blackbox.utils.compat.PackageParserCompat;
             synchronized (mPackages) {
                 File appRootDir = BEnvironment.getAppRootDir();
                 BzFileUtils.mkdirs(appRootDir);
-                File[] apps = appRootDir.listFiles();
-                if (apps == null) {
+                File[] entries = appRootDir.listFiles();
+                if (entries == null) {
                     Slog.w(TAG, "Unable to list app root directory: " + appRootDir);
                     mAppIdRegistrySafe = false;
                     return;
                 }
+                // What an unfinished uninstall set aside is not a package. Counting it as one
+                // would fail the identity check below and block every new install.
+                List<File> packageDirectories = new ArrayList<>();
+                for (File entry : entries) {
+                    if (!UninstallTransactionManager.isQuarantineName(entry.getName())) {
+                        packageDirectories.add(entry);
+                    }
+                }
+                File[] apps = packageDirectories.toArray(new File[0]);
                 reconcileAppIdRegistryFromPackageSettings(apps);
                 for (File app : apps) {
                     if (!app.isDirectory()) {

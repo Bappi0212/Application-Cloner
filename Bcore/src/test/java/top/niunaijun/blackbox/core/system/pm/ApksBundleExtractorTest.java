@@ -98,6 +98,61 @@ public class ApksBundleExtractorTest {
         }
     }
 
+    @Test
+    public void apkCarryingOtherApksIsNotABundle() throws Exception {
+        // The layout of Google Play services: an installable APK with module APKs in assets.
+        File apk = createArchive("base.apk",
+                new ArchiveEntry("AndroidManifest.xml", new byte[]{1}),
+                new ArchiveEntry("classes.dex", new byte[]{2}),
+                new ArchiveEntry("assets/chimera-modules/DynamiteLoader.apk", new byte[]{3}),
+                new ArchiveEntry("assets/chimera-modules/MapsDynamite.apk", new byte[]{4}));
+
+        assertFalse(ApksBundleExtractor.isBundle(apk));
+    }
+
+    @Test
+    public void apkIsNotABundleEvenWhenNamedLikeOne() throws Exception {
+        File apk = createArchive("renamed.apks",
+                new ArchiveEntry("AndroidManifest.xml", new byte[]{1}),
+                new ArchiveEntry("assets/a.apk", new byte[]{2}),
+                new ArchiveEntry("assets/b.apk", new byte[]{3}));
+
+        assertFalse(ApksBundleExtractor.isBundle(apk));
+    }
+
+    @Test
+    public void archiveOfApksIsABundleWhateverItsName() throws Exception {
+        File xapk = createArchive("download.xapk",
+                new ArchiveEntry("manifest.json", new byte[]{1}),
+                new ArchiveEntry("com.example.apk", new byte[]{2}),
+                new ArchiveEntry("config.arm64_v8a.apk", new byte[]{3}));
+        File apks = createArchive("single.apks",
+                new ArchiveEntry("base.apk", new byte[]{1}));
+
+        assertTrue(ApksBundleExtractor.isBundle(xapk));
+        assertTrue(ApksBundleExtractor.isBundle(apks));
+    }
+
+    @Test
+    public void archiveWithOneApkAndNoBundleNameIsNotABundle() throws Exception {
+        File archive = createArchive("download.zip",
+                new ArchiveEntry("readme.txt", new byte[]{1}),
+                new ArchiveEntry("only.apk", new byte[]{2}));
+
+        assertFalse(ApksBundleExtractor.isBundle(archive));
+    }
+
+    @Test
+    public void unreadableFileIsABundleOnlyByName() throws Exception {
+        File brokenApks = temporaryFolder.newFile("broken.apks");
+        File brokenApk = temporaryFolder.newFile("broken.apk");
+
+        // Extraction is what reports a damaged ".apks" file to the user.
+        assertTrue(ApksBundleExtractor.isBundle(brokenApks));
+        assertFalse(ApksBundleExtractor.isBundle(brokenApk));
+        assertFalse(ApksBundleExtractor.isBundle(null));
+    }
+
     private ApksBundleExtractor.Limits testLimits(int maxApkCount, int maxArchiveEntries,
                                                    long maxBytes) {
         return new ApksBundleExtractor.Limits(

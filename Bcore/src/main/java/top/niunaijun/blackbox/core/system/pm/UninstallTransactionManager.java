@@ -143,6 +143,17 @@ public final class UninstallTransactionManager {
         }
     }
 
+    private static final String QUARANTINE_PREFIX = ".blackbox-uninstall-";
+
+    /**
+     * Whether a directory entry is data that an uninstall set aside and has not removed yet.
+     * Such an entry sits next to live packages and user data but is neither: the transaction
+     * that owns it deletes it or puts it back.
+     */
+    public static boolean isQuarantineName(String name) {
+        return name != null && name.startsWith(QUARANTINE_PREFIX);
+    }
+
     public static final class DefaultFileOperations implements FileOperations {
         @Override
         public boolean exists(File file) {
@@ -171,14 +182,22 @@ public final class UninstallTransactionManager {
                 return false;
             }
             if (file.isDirectory()) {
+                // Not a symlink (handled above), so this only touches the tree being removed.
+                BzFileUtils.makeDirectoryRemovable(file);
                 File[] children = file.listFiles();
                 if (children == null) {
                     return false;
                 }
+                // Remove everything that can be removed before reporting a failure, so that a
+                // single stubborn entry does not leave the rest of the data on disk.
+                boolean removedAll = true;
                 for (File child : children) {
                     if (!deleteRecursively(child)) {
-                        return false;
+                        removedAll = false;
                     }
+                }
+                if (!removedAll) {
+                    return false;
                 }
             }
             return file.delete() || !exists(file);
@@ -535,7 +554,7 @@ public final class UninstallTransactionManager {
                 throw new IOException("Invalid or duplicate uninstall path for " + packageName);
             }
             File source = spec.source.getAbsoluteFile();
-            File quarantine = new File(source.getParentFile(), ".blackbox-uninstall-"
+            File quarantine = new File(source.getParentFile(), QUARANTINE_PREFIX
                     + id + "-" + source.getName());
             if (files.exists(quarantine)) {
                 throw new IOException("Uninstall quarantine path already exists: " + quarantine);
@@ -662,22 +681,40 @@ public final class UninstallTransactionManager {
             throw new IOException("Cannot clean uncommitted uninstall " + journal.transactionId);
         }
         ensureJournalValid(journal);
+        // Clean every entry before reporting a failure: one folder that cannot be removed must
+        // not leave the others, the package's code among them, on disk as well.
+        IOException failure = null;
         for (Entry entry : journal.entries) {
             ensureJournalValid(journal);
-            File quarantine = new File(entry.quarantinePath);
-            boolean existed = files.exists(quarantine);
-            if (!entry.sourceExisted && existed) {
-                throw new IOException("Unexpected committed quarantine for originally absent path: "
-                        + quarantine);
-            }
-            if (existed && !files.deleteRecursively(quarantine)) {
-                throw new IOException("Could not remove uninstall quarantine: " + quarantine);
-            }
-            if (files.exists(quarantine)) {
-                throw new IOException("Uninstall quarantine remains after cleanup: " + quarantine);
+            try {
+                removeQuarantine(entry);
+            } catch (IOException error) {
+                if (failure == null) {
+                    failure = error;
+                } else {
+                    failure.addSuppressed(error);
+                }
             }
         }
+        if (failure != null) {
+            throw failure;
+        }
         journals.delete(journal.transactionId);
+    }
+
+    private void removeQuarantine(Entry entry) throws IOException {
+        File quarantine = new File(entry.quarantinePath);
+        boolean existed = files.exists(quarantine);
+        if (!entry.sourceExisted && existed) {
+            throw new IOException("Unexpected committed quarantine for originally absent path: "
+                    + quarantine);
+        }
+        if (existed && !files.deleteRecursively(quarantine)) {
+            throw new IOException("Could not remove uninstall quarantine: " + quarantine);
+        }
+        if (files.exists(quarantine)) {
+            throw new IOException("Uninstall quarantine remains after cleanup: " + quarantine);
+        }
     }
 
     public void finishAfterCommittedCallback(Journal journal, Runnable callback) throws IOException {

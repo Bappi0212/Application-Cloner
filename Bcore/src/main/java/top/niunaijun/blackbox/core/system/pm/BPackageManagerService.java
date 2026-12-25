@@ -98,7 +98,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             if (!TextUtils.isEmpty(action)) {
                 if ("android.intent.action.PACKAGE_ADDED".equals(action) || "android.intent.action.PACKAGE_REMOVED".equals(action)) {
                     synchronized (mInstallLock) {
-                        recoverUninstallTransactions();
+                        recoverUninstallTransactionsAtStartup();
                         recoverInterruptedPackageInstalls();
                         mSettings.scanPackage();
                         recoverPendingEnabledStateTransaction();
@@ -959,6 +959,21 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         }
     }
 
+    /**
+     * Start-up form of the recovery above. An uninstall that still cannot be finished keeps its
+     * own package blocked (see isPackageBlockedByUninstallTransaction) and is tried again on the
+     * next start and on the next operation on that package. It must not stop the engine: that
+     * takes every other clone down with it and leaves no way back short of wiping the app.
+     */
+    private void recoverUninstallTransactionsAtStartup() {
+        try {
+            recoverUninstallTransactions();
+        } catch (RuntimeException error) {
+            Slog.e(TAG, "Some uninstalls could not be finished; their packages stay blocked "
+                    + "while the rest of the engine starts", error);
+        }
+    }
+
     private void recoverUninstallTransactions(String packageName) {
         try {
             mUninstallTransactions.recoverPackage(packageName,
@@ -1322,10 +1337,11 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 return result.installError("install source is null");
             }
 
-            if (ApksBundleExtractor.isBundle(stagedFile)) {
-                if (option.isFlag(InstallOption.FLAG_SYSTEM)) {
-                    return result.installError("Split APK bundles cannot be installed as system packages.");
-                }
+            // A system install names the base APK of a package that is installed on this phone,
+            // which is never an archive of APKs. Its split APKs, their names and its native
+            // library directory come from the phone's own record of the package further down.
+            if (!option.isFlag(InstallOption.FLAG_SYSTEM)
+                    && ApksBundleExtractor.isBundle(stagedFile)) {
                 extractedDir = new File(BEnvironment.getCacheDir(), "apks_" + UUID.randomUUID());
                 BzFileUtils.mkdirs(extractedDir);
 
@@ -2182,7 +2198,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     @Override
     public void systemReady() {
         synchronized (mInstallLock) {
-            recoverUninstallTransactions();
+            recoverUninstallTransactionsAtStartup();
             recoverInterruptedPackageInstalls();
             mSettings.scanPackage();
             recoverPendingEnabledStateTransaction();

@@ -15,6 +15,8 @@ import top.niunaijun.blackbox.utils.BzFileUtils;
 
 /** Extracts a bounded APK set from a bundletool or SAI APKS archive. */
 final class ApksBundleExtractor {
+    private static final String APK_MANIFEST_ENTRY = "AndroidManifest.xml";
+
     private static final Limits DEFAULT_LIMITS = new Limits(
             10000,
             512,
@@ -46,15 +48,28 @@ final class ApksBundleExtractor {
         }
     }
 
+    /**
+     * Whether the file is an archive of APK files (bundletool or SAI ".apks", XAPK, APKM) rather
+     * than an APK.
+     *
+     * An APK is never a bundle, whatever it carries inside. Google Play services, for one, ships
+     * its module APKs under assets/, and counting those used to make its base APK look like an
+     * archive. What tells the two apart is the manifest: Android installs nothing without an
+     * AndroidManifest.xml at the root of the archive, and a bundle has none there.
+     */
     static boolean isBundle(File file) {
         if (file == null) {
             return false;
         }
         String name = file.getName();
-        if (name != null && name.toLowerCase(Locale.ROOT).endsWith(".apks")) {
-            return true;
-        }
+        boolean namedAsBundle = name != null && name.toLowerCase(Locale.ROOT).endsWith(".apks");
         try (ZipFile zipFile = new ZipFile(file)) {
+            if (zipFile.getEntry(APK_MANIFEST_ENTRY) != null) {
+                return false;
+            }
+            if (namedAsBundle) {
+                return true;
+            }
             if (zipFile.size() > DEFAULT_LIMITS.maxArchiveEntries) {
                 return false;
             }
@@ -69,9 +84,9 @@ final class ApksBundleExtractor {
                 }
             }
         } catch (IOException ignored) {
-            // Not a readable ZIP archive.
+            // Not a readable ZIP archive; extraction reports what is wrong with a ".apks" file.
         }
-        return false;
+        return namedAsBundle;
     }
 
     static List<File> extract(File apksFile, File outDir) throws IOException {
