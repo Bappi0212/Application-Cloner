@@ -154,6 +154,9 @@ public class IOCore {
         for (String s : blackRule) {
             get().addBlackRedirect(s);
         }
+        // So the native /proc/<pid>/maps virtualizer can filter out the host virtualizer's own
+        // entries (its engine library, APK, framework dex and data) from a guest's memory map.
+        NativeCore.setHostPackage(BlackBoxCore.getHostPkg());
         NativeCore.enableIO();
         if (BlackBoxCore.get().isHideRoot()) {
             // The rules above answer for what a clone opens; this answers for what its native

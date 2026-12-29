@@ -16,6 +16,11 @@
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
 
+    <!-- "Lock SIM to Space": read the inserted SIM(s) once, to snapshot a space's SIM so a clone
+         keeps seeing it after the physical SIM is removed. Only the host UI reads this; the snapshot
+         is per space and stays on the device. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
     <application
         android:name=".App"
         android:allowBackup="false"

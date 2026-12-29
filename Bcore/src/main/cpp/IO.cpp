@@ -84,6 +84,21 @@ jobject IO::redirectPath(JNIEnv *env, jobject path) {
     return BoxCore::redirectPathFile(env, path);
 }
 
+std::string IO::toGuestPath(const std::string &hostPath) {
+    for (const IO::RelocateInfo &info : relocate_rule) {
+        const size_t len = info.relocatePath.length();
+        if (len == 0 || hostPath.compare(0, len, info.relocatePath) != 0) {
+            continue;
+        }
+        // Match a whole path component, not a prefix of a longer name.
+        if (hostPath.size() != len && hostPath[len] != '/') {
+            continue;
+        }
+        return info.targetPath + hostPath.substr(len);
+    }
+    return hostPath;
+}
+
 void IO::addRule(const char *targetPath, const char *relocatePath) {
     if (targetPath == nullptr || relocatePath == nullptr || targetPath[0] == '\0') {
         return;

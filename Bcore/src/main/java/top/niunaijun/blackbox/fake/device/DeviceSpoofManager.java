@@ -417,25 +417,37 @@ public final class DeviceSpoofManager {
         }
         sBinding = new Binding(userId, profile);
 
-        if (profile == null) {
+        // Spoofed system properties are set in one native call, so the device build properties and
+        // the "Lock SIM to Space" properties (SimLockManager) are gathered together here. A space
+        // can have either, both, or neither.
+        Map<String, String> properties = new LinkedHashMap<>();
+        if (profile != null) {
             try {
-                NativeCore.setSpoofedProperties(null, null);
+                DeviceBuildSpoofer.apply(profile);
+                properties.putAll(buildSystemProperties(profile));
             } catch (Throwable e) {
-                Slog.w(TAG, "Could not clear the spoofed system properties: " + e.getMessage());
+                Slog.w(TAG, "Failed to apply device spoof for user " + userId + ": " + e.getMessage());
             }
-            Slog.d(TAG, "Device spoofing is off for " + packageName + " in user " + userId);
-            return;
         }
         try {
-            DeviceBuildSpoofer.apply(profile);
-            Map<String, String> properties = buildSystemProperties(profile);
-            NativeCore.setSpoofedProperties(
-                    properties.keySet().toArray(new String[0]),
-                    properties.values().toArray(new String[0]));
-            Slog.d(TAG, "Applied device spoof for user " + userId + ": " + profile.manufacturer + " " + profile.model);
+            properties.putAll(SimLockManager.getSpoofedSimProperties(userId));
         } catch (Throwable e) {
-            Slog.w(TAG, "Failed to apply device spoof for user " + userId + ": " + e.getMessage());
+            Slog.w(TAG, "Could not read SIM lock properties for user " + userId + ": " + e.getMessage());
         }
+
+        try {
+            if (properties.isEmpty()) {
+                NativeCore.setSpoofedProperties(null, null);
+            } else {
+                NativeCore.setSpoofedProperties(
+                        properties.keySet().toArray(new String[0]),
+                        properties.values().toArray(new String[0]));
+            }
+        } catch (Throwable e) {
+            Slog.w(TAG, "Could not set the spoofed system properties: " + e.getMessage());
+        }
+        Slog.d(TAG, "Applied spoof for " + packageName + " in user " + userId
+                + " (deviceProfile=" + (profile != null) + ", props=" + properties.size() + ")");
     }
 
     public static void applyToCurrentProcess(int userId) {

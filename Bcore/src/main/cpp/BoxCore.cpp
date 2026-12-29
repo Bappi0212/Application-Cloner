@@ -209,7 +209,20 @@ void jniSetSpoofedProperties(JNIEnv *env, jclass clazz, jobjectArray names, jobj
     setSpoofedProperties(std::move(properties));
 }
 
+void setHostPackage(JNIEnv *env, jclass clazz, jstring host_package) {
+    if (host_package == nullptr) {
+        return;
+    }
+    const char *pkg = env->GetStringUTFChars(host_package, nullptr);
+    if (pkg == nullptr) {
+        return;
+    }
+    FileSystemHook::setHostPackage(pkg);
+    env->ReleaseStringUTFChars(host_package, pkg);
+}
+
 static JNINativeMethod gMethods[] = {
+        {"setHostPackage", "(Ljava/lang/String;)V",                (void *) setHostPackage},
         {"disableHiddenApi", "()Z",                               (void *) disableHiddenApi},
         {"disableResourceLoading", "()Z",                         (void *) disableResourceLoading},
         {"enableChromiumLinkerReservationCompatibility", "(Ljava/lang/String;)V", (void *) enableChromiumLinkerReservationCompatibility},

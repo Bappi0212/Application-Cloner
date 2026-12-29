@@ -13,7 +13,9 @@ import java.util.Map;
 import black.android.content.BRIIntentReceiver;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
+import top.niunaijun.blackbox.fake.device.SimLockManager;
 import top.niunaijun.blackbox.proxy.record.ProxyBroadcastRecord;
+import top.niunaijun.blackbox.utils.Slog;
 import top.niunaijun.blackbox.utils.compat.SmsRetrieverGuestCompat;
 
 
@@ -57,29 +59,57 @@ public class InnerReceiverDelegate extends IIntentReceiver.Stub {
 
     @Override
     public void performReceive(Intent intent, int resultCode, String data, Bundle extras, boolean ordered, boolean sticky, int sendingUser) throws RemoteException {
-        intent.setExtrasClassLoader(BlackBoxCore.getApplication().getClassLoader());
+        // Resolve a class loader WITHOUT dereferencing a possibly-null Application: during a clone's
+        // early startup BlackBoxCore.getApplication() can still be null, and the old unconditional
+        // getApplication().getClassLoader() here threw an NPE that aborted the whole delivery.
+        ClassLoader hostCl = resolveClassLoader(false);
+        if (hostCl != null) {
+            intent.setExtrasClassLoader(hostCl);
+        }
         ProxyBroadcastRecord proxyBroadcastRecord = ProxyBroadcastRecord.create(intent);
         Intent perIntent;
         if (proxyBroadcastRecord.mIntent != null) {
-            proxyBroadcastRecord.mIntent.setExtrasClassLoader(BlackBoxCore.getApplication().getClassLoader());
+            if (hostCl != null) {
+                proxyBroadcastRecord.mIntent.setExtrasClassLoader(hostCl);
+            }
             perIntent = proxyBroadcastRecord.mIntent;
         } else {
             perIntent = intent;
         }
 
+        // A space with its SIM locked never hears about a SIM or carrier change.
+        if (SimLockManager.shouldSuppressBroadcast(BActivityThread.getUserId(), perIntent.getAction())) {
+            return;
+        }
+
         // Auto-OTP: a bridged SMS_RETRIEVED carries an OTP meant for one clone, in one space. Only
         // deliver it to the clone it is addressed to, then rebuild its GMS Status with this app's own
         // class loader. Every other broadcast passes straight through.
-        if (SmsRetrieverGuestCompat.isBridgedSmsRetrieved(perIntent)) {
-            if (proxyBroadcastRecord.mUserId != BActivityThread.getUserId()) {
-                return;
+        if (SmsRetrieverGuestCompat.ACTION_SMS_RETRIEVED.equals(perIntent.getAction())) {
+            boolean bridged = SmsRetrieverGuestCompat.isBridgedSmsRetrieved(perIntent);
+            Slog.d(TAG, "OTP-DBG arrive fromStub=" + (proxyBroadcastRecord.mIntent != null)
+                    + " pkg=" + perIntent.getPackage()
+                    + " hasMsg=" + perIntent.hasExtra(SmsRetrieverGuestCompat.EXTRA_SMS_MESSAGE)
+                    + " hasCode=" + perIntent.hasExtra(SmsRetrieverGuestCompat.PRIV_STATUS_CODE)
+                    + " hasStatus=" + perIntent.hasExtra(SmsRetrieverGuestCompat.EXTRA_STATUS)
+                    + " bridged=" + bridged
+                    + " recUser=" + proxyBroadcastRecord.mUserId
+                    + " myUser=" + BActivityThread.getUserId()
+                    + " myPkg=" + BActivityThread.getAppPackageName());
+            if (bridged) {
+                if (proxyBroadcastRecord.mUserId != BActivityThread.getUserId()) {
+                    Slog.d(TAG, "OTP-DBG drop: wrong space");
+                    return;
+                }
+                String targetPkg = perIntent.getPackage();
+                String myPkg = BActivityThread.getAppPackageName();
+                if (targetPkg != null && myPkg != null && !targetPkg.equals(myPkg)) {
+                    Slog.d(TAG, "OTP-DBG drop: wrong pkg");
+                    return;
+                }
+                SmsRetrieverGuestCompat.finalizeForGuest(perIntent, resolveClassLoader(true));
+                Slog.d(TAG, "OTP-DBG delivering hasStatus=" + perIntent.hasExtra(SmsRetrieverGuestCompat.EXTRA_STATUS));
             }
-            String targetPkg = perIntent.getPackage();
-            String myPkg = BActivityThread.getAppPackageName();
-            if (targetPkg != null && myPkg != null && !targetPkg.equals(myPkg)) {
-                return;
-            }
-            SmsRetrieverGuestCompat.finalizeForGuest(perIntent, guestClassLoader());
         }
 
         IIntentReceiver iIntentReceiver = mIntentReceiver.get();
@@ -88,13 +118,26 @@ public class InnerReceiverDelegate extends IIntentReceiver.Stub {
         }
     }
 
-    private ClassLoader guestClassLoader() {
+    /**
+     * A usable class loader, never throwing on a null Application. When {@code preferGuest} is true
+     * the guest app's own loader is preferred (needed to build the guest's GMS {@code Status}); the
+     * host loader and finally this engine class's loader are fallbacks.
+     */
+    private ClassLoader resolveClassLoader(boolean preferGuest) {
         try {
-            if (BActivityThread.getApplication() != null) {
+            if (BActivityThread.getApplication() != null
+                    && BActivityThread.getApplication().getClassLoader() != null) {
                 return BActivityThread.getApplication().getClassLoader();
             }
         } catch (Throwable ignored) {
         }
-        return BlackBoxCore.getApplication().getClassLoader();
+        try {
+            if (BlackBoxCore.getApplication() != null
+                    && BlackBoxCore.getApplication().getClassLoader() != null) {
+                return BlackBoxCore.getApplication().getClassLoader();
+            }
+        } catch (Throwable ignored) {
+        }
+        return InnerReceiverDelegate.class.getClassLoader();
     }
 }

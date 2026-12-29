@@ -7,6 +7,7 @@ import android.os.RemoteException;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.entity.am.PendingResultData;
+import top.niunaijun.blackbox.fake.device.SimLockManager;
 import top.niunaijun.blackbox.proxy.record.ProxyBroadcastRecord;
 
 
@@ -18,6 +19,10 @@ public class ProxyBroadcastReceiver extends BroadcastReceiver {
         intent.setExtrasClassLoader(context.getClassLoader());
         ProxyBroadcastRecord record = ProxyBroadcastRecord.create(intent);
         if (record.mIntent == null) {
+            return;
+        }
+        // A space with its SIM locked never hears about a SIM or carrier change.
+        if (SimLockManager.shouldSuppressBroadcast(record.mUserId, record.mIntent.getAction())) {
             return;
         }
         PendingResult pendingResult = goAsync();

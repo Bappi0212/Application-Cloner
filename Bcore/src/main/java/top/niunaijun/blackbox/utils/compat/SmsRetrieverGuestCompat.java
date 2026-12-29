@@ -70,6 +70,7 @@ public final class SmsRetrieverGuestCompat {
         int code = intent.getIntExtra(PRIV_STATUS_CODE, STATUS_SUCCESS);
         intent.removeExtra(PRIV_STATUS_CODE);
         if (classLoader == null) {
+            Slog.w(TAG, "finalizeForGuest: null classLoader; cannot build Status");
             return;
         }
         try {
@@ -77,9 +78,13 @@ public final class SmsRetrieverGuestCompat {
             Parcelable status = buildStatus(classLoader, code);
             if (status != null) {
                 intent.putExtra(EXTRA_STATUS, status);
+                Slog.d(TAG, "finalizeForGuest: attached Status code=" + code
+                        + " class=" + status.getClass().getName());
+            } else {
+                Slog.w(TAG, "finalizeForGuest: buildStatus returned null for code=" + code);
             }
         } catch (Throwable t) {
-            Slog.w(TAG, "Could not attach Status to SMS_RETRIEVED: " + t.getMessage());
+            Slog.w(TAG, "Could not attach Status to SMS_RETRIEVED: " + t);
         }
     }
 
@@ -97,26 +102,44 @@ public final class SmsRetrieverGuestCompat {
                 Field f = statusClass.getField("RESULT_SUCCESS");
                 Object value = f.get(null);
                 if (value instanceof Parcelable) {
+                    Slog.d(TAG, "buildStatus: via RESULT_SUCCESS field");
                     return (Parcelable) value;
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                Slog.d(TAG, "buildStatus: no RESULT_SUCCESS field (" + t + ")");
             }
         }
         try {
             Constructor<?> c = statusClass.getConstructor(int.class);
             Object value = c.newInstance(code);
             if (value instanceof Parcelable) {
+                Slog.d(TAG, "buildStatus: via Status(int)");
                 return (Parcelable) value;
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Slog.d(TAG, "buildStatus: no Status(int) (" + t + ")");
         }
         try {
             Constructor<?> c = statusClass.getConstructor(int.class, String.class);
             Object value = c.newInstance(code, null);
             if (value instanceof Parcelable) {
+                Slog.d(TAG, "buildStatus: via Status(int,String)");
                 return (Parcelable) value;
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Slog.d(TAG, "buildStatus: no Status(int,String) (" + t + ")");
+        }
+        // Newer Play-services ship Status(int, String, PendingIntent); some add a trailing
+        // ConnectionResult. Try the common shapes with null trailing args.
+        try {
+            Constructor<?> c = statusClass.getConstructor(int.class, String.class, android.app.PendingIntent.class);
+            Object value = c.newInstance(code, null, null);
+            if (value instanceof Parcelable) {
+                Slog.d(TAG, "buildStatus: via Status(int,String,PendingIntent)");
+                return (Parcelable) value;
+            }
+        } catch (Throwable t) {
+            Slog.d(TAG, "buildStatus: no Status(int,String,PendingIntent) (" + t + ")");
         }
         Slog.w(TAG, "No usable Status constructor for code " + code);
         return null;

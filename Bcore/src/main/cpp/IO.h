@@ -30,6 +30,10 @@ public:
     static jobject redirectPath(JNIEnv *env, jobject path);
 
     static const char *redirectPath(const char *__path);
+
+    // Reverse of redirectPath: maps a host-real path back to the guest path a clone expects.
+    // Used to virtualize the contents of /proc/<pid>/maps so the sandbox is not leaked.
+    static std::string toGuestPath(const std::string &hostPath);
 };
 
 

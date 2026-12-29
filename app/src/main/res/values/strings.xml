@@ -146,6 +146,21 @@
     <string name="new_identity_message">The space gets a new ANDROID_ID and, where this Android version reveals them at all, a new serial number, IMEI and SIM identifiers. Apps in it will see a device they have never met, which can sign you out. The device model is kept.</string>
     <string name="new_identity_confirm">New identity</string>
     <string name="profile_footer">Changes apply the next time each clone in this space starts; running clones are stopped when you save. The Android version, hardware platform and network identity are never changed.</string>
+
+    <!-- Lock SIM to Space (virtual SIM snapshot) -->
+    <string name="section_sim_lock">SIM LOCK</string>
+    <string name="sim_lock_title">Lock SIM to this space</string>
+    <string name="sim_lock_summary_off">Off — clones see the live SIM state</string>
+    <string name="sim_lock_summary_on">Locked: %1$s</string>
+    <string name="sim_lock_help">Snapshots the SIM(s) inserted now and keeps presenting them to this space\'s clones. You can then remove or swap the physical SIM without the apps in this space noticing — so a finance app stays logged in. Capture it right after you log in, with the right SIM in.</string>
+    <string name="sim_lock_pick_title">Which SIM to lock to this space?</string>
+    <string name="sim_lock_both">Both SIMs</string>
+    <string name="sim_lock_no_sim">No SIM is inserted to lock. Insert the SIM you logged in with, then try again.</string>
+    <string name="sim_lock_permission_needed">Allow phone access so the SIM can be read.</string>
+    <string name="sim_lock_locked">SIM locked to Space %1$d.</string>
+    <string name="sim_lock_unlocked">SIM lock removed from Space %1$d.</string>
+    <string name="sim_lock_failed">Could not read the SIM. Check it is inserted and phone access is allowed.</string>
+
     <string name="error_required">Required</string>
     <string name="error_serial">Use up to 32 letters and digits, or leave it empty</string>
     <string name="error_android_id">Use exactly 16 characters, 0–9 and a–f</string>

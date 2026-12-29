@@ -17,6 +17,12 @@ public:
      * that asks whether they exist. Takes effect once per process.
      */
     static void hidePaths(std::vector<std::string> paths);
+
+    /**
+     * Tells the /proc/<pid>/maps virtualizer the host virtualizer's package name, so entries that
+     * name it (its APK, its framework dex, its data) are filtered out of a guest's memory map.
+     */
+    static void setHostPackage(const char *hostPackage);
 };
 
 #endif 

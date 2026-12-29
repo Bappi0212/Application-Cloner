@@ -2,6 +2,7 @@ package top.niunaijun.blackbox.fake.service;
 
 import android.os.IBinder;
 import android.os.Bundle;
+import android.telephony.SubscriptionInfo;
 import android.text.TextUtils;
 
 import java.lang.reflect.Array;
@@ -13,7 +14,10 @@ import black.android.os.BRServiceManager;
 import black.com.android.internal.telephony.BRISubStub;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
+import top.niunaijun.blackbox.fake.device.SimLockManager;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
+import top.niunaijun.blackbox.fake.hook.MethodHook;
+import top.niunaijun.blackbox.fake.hook.ProxyMethod;
 import top.niunaijun.blackbox.utils.Slog;
 
 /** Binder-level hook for the "isub" service (com.android.internal.telephony.ISub). */
@@ -122,5 +126,100 @@ public class ISubServiceProxy extends BinderInvocationStub {
             return Array.newInstance(rt.getComponentType(), 0);
         }
         return null;
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // "Lock SIM to Space": a locked space is answered from its SIM snapshot, so removing or
+    // swapping the physical SIM never changes what its clones see. A space without the lock falls
+    // straight through to the real subscription service.
+    // ------------------------------------------------------------------------------------------
+
+    @ProxyMethod("getSimStateForSlotIndex")
+    public static class GetSimStateForSlotIndex extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (SimLockManager.isActiveForCurrentApp()) {
+                return SimLockManager.SIM_STATE_READY;
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getActiveSubscriptionInfoList")
+    public static class GetActiveSubscriptionInfoList extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (SimLockManager.isActiveForCurrentApp()) {
+                List<SubscriptionInfo> snapshot = SimLockManager.getActiveSubscriptionInfoList();
+                if (snapshot != null) {
+                    return snapshot;
+                }
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getActiveSubscriptionInfoCount")
+    public static class GetActiveSubscriptionInfoCount extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (SimLockManager.isActiveForCurrentApp()) {
+                List<SubscriptionInfo> snapshot = SimLockManager.getActiveSubscriptionInfoList();
+                if (snapshot != null) {
+                    return snapshot.size();
+                }
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getActiveSubscriptionInfoForSimSlotIndex")
+    public static class GetActiveSubscriptionInfoForSimSlotIndex extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (SimLockManager.isActiveForCurrentApp()
+                    && args != null && args.length > 0 && args[0] instanceof Integer) {
+                SubscriptionInfo info = SimLockManager.getActiveSubscriptionInfoForSimSlotIndex((Integer) args[0]);
+                if (info != null) {
+                    return info;
+                }
+                if (SimLockManager.getActiveSubscriptionInfoList() != null) {
+                    // The space is locked but does not hold this slot: present it as empty.
+                    return null;
+                }
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getActiveSubscriptionInfo")
+    public static class GetActiveSubscriptionInfo extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (SimLockManager.isActiveForCurrentApp()
+                    && args != null && args.length > 0 && args[0] instanceof Integer) {
+                SubscriptionInfo info = SimLockManager.getActiveSubscriptionInfo((Integer) args[0]);
+                if (info != null) {
+                    return info;
+                }
+                if (SimLockManager.getActiveSubscriptionInfoList() != null) {
+                    return null;
+                }
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("isActiveSubId")
+    public static class IsActiveSubId extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (SimLockManager.isActiveForCurrentApp()
+                    && args != null && args.length > 0 && args[0] instanceof Integer
+                    && SimLockManager.isActiveSubId((Integer) args[0])) {
+                return true;
+            }
+            return method.invoke(who, args);
+        }
     }
 }

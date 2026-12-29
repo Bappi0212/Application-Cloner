@@ -1,13 +1,17 @@
 package com.mycloner.app.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
 import android.widget.EditText
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputLayout
 import com.mycloner.app.R
@@ -17,6 +21,8 @@ import com.mycloner.app.databinding.ActivityDeviceProfileBinding
 import top.niunaijun.blackbox.fake.device.DeviceSpoofManager
 import top.niunaijun.blackbox.fake.device.DeviceSpoofPreset
 import top.niunaijun.blackbox.fake.device.DeviceSpoofProfile
+import top.niunaijun.blackbox.fake.device.SimEntry
+import top.niunaijun.blackbox.fake.device.SimLockManager
 
 /** The device a space presents to its apps: model, build fingerprint and identifiers. */
 class DeviceProfileActivity : BaseActivity() {
@@ -29,6 +35,17 @@ class DeviceProfileActivity : BaseActivity() {
     private val offered: List<DeviceSpoofPreset> = DeviceSpoofManager.getPresetsForHost()
 
     private class Stored(val profile: DeviceSpoofProfile, val enabled: Boolean, val imei: String, val meid: String)
+
+    /** Reading the inserted SIM needs phone access; the toggle asks for it the first time. */
+    private val phonePermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                captureAndLock()
+            } else {
+                toast(getString(R.string.sim_lock_permission_needed))
+                refreshSimLock()
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +69,7 @@ class DeviceProfileActivity : BaseActivity() {
         // view state.
         binding.preset.isSaveEnabled = false
         binding.switchSpoof.isSaveEnabled = false
+        binding.switchSimLock.isSaveEnabled = false
         binding.preset.setSimpleItems(
             (listOf(getString(R.string.preset_this_phone, Build.MODEL)) + offered.map { it.label }).toTypedArray()
         )
@@ -100,6 +118,7 @@ class DeviceProfileActivity : BaseActivity() {
 
         // After the screen was turned, the fields hold what was typed; do not overwrite it.
         load(fillFields = savedInstanceState == null)
+        refreshSimLock()
     }
 
     private fun load(fillFields: Boolean) {
@@ -193,6 +212,127 @@ class DeviceProfileActivity : BaseActivity() {
     private fun showSpoofSummary(enabled: Boolean) {
         binding.spoofSummary.text =
             getString(if (enabled) R.string.profile_spoof_on else R.string.profile_spoof_off)
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // SIM lock
+    // ---------------------------------------------------------------------------------------
+
+    /** Mirror the stored SIM-lock state into the switch and summary without firing the listener. */
+    private fun refreshSimLock() {
+        val id = userId
+        background({
+            SimLockManager.isLocked(id) to SimLockManager.getLockedSims(id)
+        }) { result ->
+            result.onSuccess { (locked, sims) ->
+                // Set the initial state with the listener detached so it does not read as a toggle.
+                binding.switchSimLock.setOnCheckedChangeListener(null)
+                binding.switchSimLock.isChecked = locked
+                showSimLockSummary(locked, sims)
+                binding.switchSimLock.setOnCheckedChangeListener { _, checked -> onSimLockToggled(checked) }
+            }.onFailure {
+                toast(getString(R.string.operation_failed, it.readable))
+            }
+        }
+    }
+
+    private fun showSimLockSummary(locked: Boolean, sims: List<SimEntry>) {
+        binding.simLockSummary.text =
+            if (locked && sims.isNotEmpty()) {
+                getString(R.string.sim_lock_summary_on, sims.joinToString(", ") { it.label() })
+            } else {
+                getString(R.string.sim_lock_summary_off)
+            }
+    }
+
+    private fun onSimLockToggled(checked: Boolean) {
+        if (checked) startLock() else doUnlock()
+    }
+
+    /** Reading the inserted SIM needs phone access; ask for it the first time, then capture. */
+    private fun startLock() {
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            captureAndLock()
+        } else {
+            phonePermission.launch(Manifest.permission.READ_PHONE_STATE)
+        }
+    }
+
+    private fun captureAndLock() {
+        background({ SimLockManager.listHostSims() }) { result ->
+            result.onSuccess { sims ->
+                when {
+                    sims.isEmpty() -> {
+                        toast(getString(R.string.sim_lock_no_sim))
+                        refreshSimLock()
+                    }
+                    sims.size == 1 -> doLock(intArrayOf(sims[0].slotIndex))
+                    else -> promptPickSim(sims)
+                }
+            }.onFailure {
+                toast(getString(R.string.operation_failed, it.readable))
+                refreshSimLock()
+            }
+        }
+    }
+
+    private fun promptPickSim(sims: List<SimEntry>) {
+        val labels = sims.map { it.label() } + getString(R.string.sim_lock_both)
+        track(
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.sim_lock_pick_title)
+                .setItems(labels.toTypedArray()) { _, which ->
+                    val slots =
+                        if (which == sims.size) sims.map { it.slotIndex }.toIntArray()
+                        else intArrayOf(sims[which].slotIndex)
+                    doLock(slots)
+                }
+                // A cancelled pick must leave the switch as it was, not stuck on.
+                .setNegativeButton(R.string.cancel) { _, _ -> refreshSimLock() }
+                .setOnCancelListener { refreshSimLock() }
+                .show()
+        )
+    }
+
+    private fun doLock(slots: IntArray) {
+        val id = userId
+        background({
+            val captured = SimLockManager.lock(id, slots)
+            if (captured.isNotEmpty()) {
+                // Clones read their SIM once, when they start.
+                Engine.stopSpace(id)
+            }
+            captured
+        }) { result ->
+            result.onSuccess { captured ->
+                toast(
+                    if (captured.isEmpty()) getString(R.string.sim_lock_failed)
+                    else getString(R.string.sim_lock_locked, Space.numberOf(id))
+                )
+                refreshSimLock()
+            }.onFailure {
+                toast(getString(R.string.operation_failed, it.readable))
+                refreshSimLock()
+            }
+        }
+    }
+
+    private fun doUnlock() {
+        val id = userId
+        background({
+            SimLockManager.unlock(id)
+            Engine.stopSpace(id)
+        }) { result ->
+            result.onSuccess {
+                toast(getString(R.string.sim_lock_unlocked, Space.numberOf(id)))
+                refreshSimLock()
+            }.onFailure {
+                toast(getString(R.string.operation_failed, it.readable))
+                refreshSimLock()
+            }
+        }
     }
 
     // ---------------------------------------------------------------------------------------

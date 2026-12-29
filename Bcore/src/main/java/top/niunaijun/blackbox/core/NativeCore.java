@@ -32,6 +32,9 @@ public class NativeCore {
 
     public static native void addIORule(String targetPath, String relocatePath);
 
+    /** Host package name, so the /proc/&lt;pid&gt;/maps virtualizer can filter the host's own entries. */
+    public static native void setHostPackage(String hostPackage);
+
     public static native void hideXposed();
 
     /**
